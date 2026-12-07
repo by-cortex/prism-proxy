@@ -1,0 +1,14 @@
+.venv/
+env/
+*.env
+
+__pycache__/
+*.py[cod]
+*$py.class
+
+.pytest_cache/
+.coverage
+
+.vscode/
+.idea/
+*.swp
