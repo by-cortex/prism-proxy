@@ -1,6 +1,9 @@
 import selectors
 import socket
 
+TARGET_HOST = "httpbin.org"
+TARGET_PORT = 80
+
 sel = selectors.DefaultSelector()
 
 
@@ -12,23 +15,43 @@ def accept_connection(server_sock: socket.socket) -> None:
     client_sock, client_addr = server_sock.accept()
     print(f"New connect from {client_addr[0]}:{client_addr[1]}")
     client_sock.setblocking(False)
-    sel.register(client_sock, selectors.EVENT_READ, data=handle_client)
+
+    remote_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    remote_sock.connect((TARGET_HOST, TARGET_PORT))
+    remote_sock.setblocking(False)
+
+    sel.register(client_sock, selectors.EVENT_READ, data=remote_sock)
+    sel.register(remote_sock, selectors.EVENT_READ, data=client_sock)
 
 
-def handle_client(client_sock: socket.socket) -> None:
+def relay_data(first_sock: socket.socket, second_sock: socket.socket) -> None:
     """
-    Callback for recv clients bytes
+    Transfet data from first_sock to second_sock
     """
 
-    data = client_sock.recv(1024)
+    try:
+        data = first_sock.recv(4096)
+        if data:
+            print(f"Received {len(data)} bytes: {data!r}")
+            second_sock.sendall(data)
+        else:
+            close_session(first_sock, second_sock)
+    except (ConnectionResetError, BrokenPipeError):
+        close_session(first_sock, second_sock)
 
-    if data:
-        print(f"Received {len(data)} bytes: {data!r}")
-        client_sock.send(data)
-    else:
-        print("Client quit")
-        sel.unregister(client_sock)
-        client_sock.close()
+
+def close_session(first_sock: socket.socket, second_sock: socket.socket) -> None:
+    """
+    Close session with all sockets in session
+    """
+
+    print("Close all sockets")
+    for s in (first_sock, second_sock):
+        try:
+            sel.unregister(s)
+            s.close()
+        except Exception:
+            pass
 
 
 def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
@@ -49,9 +72,15 @@ def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
             events = sel.select()
 
             for key, mask in events:
-                callback = key.data
                 sock = key.fileobj
-                callback(sock)
+                if callable(key.data):
+                    callback = key.data
+                    callback(sock)
+                else:
+                    sock = key.fileobj
+                    partner = key.data
+                    if isinstance(sock, socket.socket) and isinstance(partner, socket.socket):
+                        relay_data(sock, partner)
     except KeyboardInterrupt:
         print("\nServer stoped")
     finally:
