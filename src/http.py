@@ -20,7 +20,10 @@ def parse_http_req(data: bytes) -> HTTPRequest | None:
 
     lines_iter = iter(lines)
     request_line = next(lines_iter)
-    method, path, version = request_line.split(" ")
+    parts = request_line.split(" ")
+    if len(parts) != 3:
+        return None
+    method, path, version = parts
 
     headers = {}
     for line in lines_iter:
