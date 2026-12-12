@@ -12,15 +12,19 @@ class HTTPRequest:
 
 
 def parse_http_req(data: bytes) -> HTTPRequest | None:
-    d = data.split(b"\r\n\r\n")[0]
-    if not d:
+    if b"\r\n\r\n" not in data:
         return None
+
+    d = data.split(b"\r\n\r\n")[0]
     lines = list(map(methodcaller("decode", "utf-8"), d.split(b"\r\n")))
-    method, path, version = lines[0].split(" ")
+
+    lines_iter = iter(lines)
+    request_line = next(lines_iter)
+    method, path, version = request_line.split(" ")
 
     headers = {}
-    for i in range(1, len(lines)):
-        if len(lines[i]):
-            key, val = lines[i].split(": ")
-            headers[key] = val
+    for line in lines_iter:
+        key, sep, val = line.partition(":")
+        if sep == ":":
+            headers[key.strip().lower()] = val.strip()
     return HTTPRequest(method, path, version, headers, data) 
