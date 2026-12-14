@@ -13,7 +13,6 @@ def accept_connection(server_sock: socket.socket) -> None:
     """
 
     client_sock, client_addr = server_sock.accept()
-    print(f"New connect from {client_addr[0]}:{client_addr[1]}")
     client_sock.setblocking(False)
 
     remote_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -32,7 +31,6 @@ def relay_data(first_sock: socket.socket, second_sock: socket.socket) -> None:
     try:
         data = first_sock.recv(4096)
         if data:
-            print(f"Received {len(data)} bytes: {data!r}")
             second_sock.sendall(data)
         else:
             close_session(first_sock, second_sock)
@@ -45,7 +43,6 @@ def close_session(first_sock: socket.socket, second_sock: socket.socket) -> None
     Close session with all sockets in session
     """
 
-    print("Close all sockets")
     for s in (first_sock, second_sock):
         try:
             sel.unregister(s)
