@@ -1,8 +1,9 @@
+import logging
 import selectors
 import socket
+from typing import Optional
 
-TARGET_HOST = "httpbin.org"
-TARGET_PORT = 80
+from src.http import parse_http_req
 
 sel = selectors.DefaultSelector()
 
@@ -14,12 +15,47 @@ def accept_connection(server_sock: socket.socket) -> None:
 
     client_sock, client_addr = server_sock.accept()
     client_sock.setblocking(False)
+    logging.info(f"Success accept connection from {client_addr}")
+    sel.register(client_sock, selectors.EVENT_READ, data=handle_first_responce)
+
+
+def handle_first_responce(client_sock: socket.socket) -> None:
+    """
+    Callback for get first data and create remote sock
+    """
+
+    data = client_sock.recv(4096)
+    if not data:
+        close_session(client_sock)
+
+    res = parse_http_req(data)
+    if not res:
+        return None
+
+    if res.method == "CONNECT":
+        host, port_str = res.path.split(":")
+        port = int(port_str)
+        is_https = True
+    else:
+        host = res.headers["host"]
+        port = 80
+        if ":" in host:
+            host, port_str = host.split(":")
+            port = int(port_str)
+        is_https = False
 
     remote_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    remote_sock.connect((TARGET_HOST, TARGET_PORT))
+    remote_sock.connect((host, port))
     remote_sock.setblocking(False)
 
-    sel.register(client_sock, selectors.EVENT_READ, data=remote_sock)
+    if is_https:
+        client_sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+        logging.info(f"[TUNNEL] CONNECT {host}:{port} from client 127.0.0.1")
+    else:
+        remote_sock.sendall(res.raw_bytes)
+        logging.info(f"[INTERCEPT] {res.method} {res.headers['host']}:{port} from client 127.0.0.1")
+
+    sel.modify(client_sock, selectors.EVENT_READ, data=remote_sock)
     sel.register(remote_sock, selectors.EVENT_READ, data=client_sock)
 
 
@@ -38,15 +74,20 @@ def relay_data(first_sock: socket.socket, second_sock: socket.socket) -> None:
         close_session(first_sock, second_sock)
 
 
-def close_session(first_sock: socket.socket, second_sock: socket.socket) -> None:
+def close_session(
+    first_sock: socket.socket, second_sock: Optional[socket.socket] = None
+) -> None:
     """
     Close session with all sockets in session
     """
 
     for s in (first_sock, second_sock):
+        if not s:
+            continue
         try:
             sel.unregister(s)
             s.close()
+            logging.debug(f"Close {s} socket in close_session function")
         except Exception:
             pass
 
@@ -62,7 +103,7 @@ def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
 
     sel.register(server_sock, selectors.EVENT_READ, data=accept_connection)
 
-    print(f"Server started on {host}:{port}. Waiting events...")
+    logging.info(f"Server started on {host}:{port}. Waiting events...")
 
     try:
         while True:
@@ -76,10 +117,12 @@ def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
                 else:
                     sock = key.fileobj
                     partner = key.data
-                    if isinstance(sock, socket.socket) and isinstance(partner, socket.socket):
+                    if isinstance(sock, socket.socket) and isinstance(
+                        partner, socket.socket
+                    ):
                         relay_data(sock, partner)
     except KeyboardInterrupt:
-        print("\nServer stoped")
+        logging.info("\nServer stoped")
     finally:
         sel.close()
         server_sock.close()
