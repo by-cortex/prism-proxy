@@ -16,10 +16,10 @@ def accept_connection(server_sock: socket.socket) -> None:
     client_sock, client_addr = server_sock.accept()
     client_sock.setblocking(False)
     logging.info(f"Success accept connection from {client_addr}")
-    sel.register(client_sock, selectors.EVENT_READ, data=handle_first_responce)
+    sel.register(client_sock, selectors.EVENT_READ, data=handle_first_response)
 
 
-def handle_first_responce(client_sock: socket.socket) -> None:
+def handle_first_response(client_sock: socket.socket) -> None:
     """
     Callback for get first data and create remote sock
     """
@@ -27,6 +27,7 @@ def handle_first_responce(client_sock: socket.socket) -> None:
     data = client_sock.recv(4096)
     if not data:
         close_session(client_sock)
+        return
 
     res = parse_http_req(data)
     if not res:
