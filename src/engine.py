@@ -46,18 +46,32 @@ def handle_first_response(client_sock: socket.socket) -> None:
         is_https = False
 
     remote_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    remote_sock.connect((host, port))
     remote_sock.setblocking(False)
 
-    if is_https:
-        client_sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-        logging.info(f"[TUNNEL] CONNECT {host}:{port} from client 127.0.0.1")
-    else:
-        remote_sock.sendall(res.raw_bytes)
-        logging.info(f"[INTERCEPT] {res.method} {res.headers['host']}:{port} from client 127.0.0.1")
+    try:
+        remote_sock.connect((host, port))
+    except BlockingIOError:
+        pass
 
-    sel.modify(client_sock, selectors.EVENT_READ, data=remote_sock)
-    sel.register(remote_sock, selectors.EVENT_READ, data=client_sock)
+    sel.unregister(client_sock)
+
+    def on_connected(sock: socket.socket) -> None:
+        err = remote_sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+        if err != 0:
+            logging.error(f"Failed connect to {host}:{port}")
+            close_session(client_sock, remote_sock)
+            return
+
+        if is_https:
+            client_sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            logging.info(f"[TUNNEL] CONNECT {host}:{port} from client 127.0.0.1")
+        else:
+            remote_sock.sendall(res.raw_bytes)
+            logging.info(f"[INTERCEPT] {res.method} {res.headers['host']}:{port} from client 127.0.0.1")
+        sel.register(client_sock, selectors.EVENT_READ, data=remote_sock)
+        sel.modify(remote_sock, selectors.EVENT_READ, data=client_sock)
+
+    sel.register(remote_sock, selectors.EVENT_WRITE, data=on_connected)
 
 
 def relay_data(first_sock: socket.socket, second_sock: socket.socket) -> None:
