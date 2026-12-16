@@ -1,4 +1,5 @@
 import logging
+import re
 import selectors
 import socket
 from typing import Optional
@@ -6,6 +7,19 @@ from typing import Optional
 from src.http import parse_http_req
 
 sel = selectors.DefaultSelector()
+
+
+DNS_CACHE = {}
+
+
+def resolve_host(host: str) -> str | None:
+    if host not in DNS_CACHE:
+        try:
+            DNS_CACHE[host] = socket.gethostbyname(host)
+        except socket.gaierror:
+            logging.error(f"DNS lookup failed for {host}")
+            return None
+    return DNS_CACHE[host]
 
 
 def accept_connection(server_sock: socket.socket) -> None:
@@ -48,8 +62,13 @@ def handle_first_response(client_sock: socket.socket) -> None:
     remote_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     remote_sock.setblocking(False)
 
+    ip = resolve_host(host)
+    if not ip:
+        close_session(client_sock, remote_sock)
+        return
+
     try:
-        remote_sock.connect((host, port))
+        remote_sock.connect((ip, port))
     except BlockingIOError:
         pass
 
