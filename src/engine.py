@@ -61,7 +61,10 @@ def handle_first_response(client_sock: socket.socket) -> None:
         is_https = False
 
     if not apply_filters(req):
-        client_sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+        try:
+            client_sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
         close_session(client_sock)
         logging.info(f"[BLOCK] {req.method} {host}:{port} from client 127.0.0.1")
         return
@@ -78,6 +81,10 @@ def handle_first_response(client_sock: socket.socket) -> None:
         remote_sock.connect((ip, port))
     except BlockingIOError:
         pass
+    except OSError as e:
+        logging.error(f"Cannot route to {ip}:{port}: {e}")
+        close_session(client_sock, remote_sock)
+        return
 
     sel.unregister(client_sock)
 
@@ -111,7 +118,7 @@ def relay_data(first_sock: socket.socket, second_sock: socket.socket) -> None:
             second_sock.sendall(data)
         else:
             close_session(first_sock, second_sock)
-    except (ConnectionResetError, BrokenPipeError):
+    except (ConnectionResetError, BrokenPipeError, OSError):
         close_session(first_sock, second_sock)
 
 
@@ -152,11 +159,13 @@ def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
 
             for key, mask in events:
                 sock = key.fileobj
+                if isinstance(sock, socket.socket) and sock.fileno() == -1:
+                    continue
+
                 if callable(key.data):
                     callback = key.data
                     callback(sock)
                 else:
-                    sock = key.fileobj
                     partner = key.data
                     if isinstance(sock, socket.socket) and isinstance(
                         partner, socket.socket
