@@ -29,7 +29,7 @@ def accept_connection(server_sock: socket.socket) -> None:
 
     client_sock, client_addr = server_sock.accept()
     client_sock.setblocking(False)
-    logging.info(f"Success accept connection from {client_addr}")
+    logging.debug(f"Success accept connection from {client_addr}")
     sel.register(client_sock, selectors.EVENT_READ, data=handle_first_response)
 
 
@@ -66,7 +66,7 @@ def handle_first_response(client_sock: socket.socket) -> None:
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
         close_session(client_sock)
-        logging.info(f"[BLOCK] {req.method} {host}:{port} from client 127.0.0.1")
+        logging.info(f"[BLOCK] {req.method} {host}:{port}")
         return
 
     remote_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -97,10 +97,10 @@ def handle_first_response(client_sock: socket.socket) -> None:
 
         if is_https:
             client_sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            logging.info(f"[TUNNEL] CONNECT {host}:{port} from client 127.0.0.1")
+            logging.info(f"[TUNNEL] CONNECT {host}:{port}")
         else:
             remote_sock.sendall(req.raw_bytes)
-            logging.info(f"[INTERCEPT] {req.method} {req.headers['host']}:{port} from client 127.0.0.1")
+            logging.info(f"[INTERCEPT] {req.method} {req.headers['host']}:{port}")
         sel.register(client_sock, selectors.EVENT_READ, data=remote_sock)
         sel.modify(remote_sock, selectors.EVENT_READ, data=client_sock)
 
