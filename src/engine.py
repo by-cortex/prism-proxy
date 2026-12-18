@@ -1,10 +1,10 @@
 import logging
-import re
 import selectors
 import socket
 from typing import Optional
 
 from src.http import parse_http_req
+from src.plugins import apply_filters
 
 sel = selectors.DefaultSelector()
 
@@ -43,21 +43,28 @@ def handle_first_response(client_sock: socket.socket) -> None:
         close_session(client_sock)
         return
 
-    res = parse_http_req(data)
-    if not res:
-        return None
+    req = parse_http_req(data)
+    if not req:
+        close_session(client_sock)
+        return
 
-    if res.method == "CONNECT":
-        host, port_str = res.path.split(":")
+    if req.method == "CONNECT":
+        host, port_str = req.path.split(":")
         port = int(port_str)
         is_https = True
     else:
-        host = res.headers["host"]
+        host = req.headers["host"]
         port = 80
         if ":" in host:
             host, port_str = host.split(":")
             port = int(port_str)
         is_https = False
+
+    if not apply_filters(req):
+        client_sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+        close_session(client_sock)
+        logging.info(f"[BLOCK] {req.method} {host}:{port} from client 127.0.0.1")
+        return
 
     remote_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     remote_sock.setblocking(False)
@@ -85,8 +92,8 @@ def handle_first_response(client_sock: socket.socket) -> None:
             client_sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             logging.info(f"[TUNNEL] CONNECT {host}:{port} from client 127.0.0.1")
         else:
-            remote_sock.sendall(res.raw_bytes)
-            logging.info(f"[INTERCEPT] {res.method} {res.headers['host']}:{port} from client 127.0.0.1")
+            remote_sock.sendall(req.raw_bytes)
+            logging.info(f"[INTERCEPT] {req.method} {req.headers['host']}:{port} from client 127.0.0.1")
         sel.register(client_sock, selectors.EVENT_READ, data=remote_sock)
         sel.modify(remote_sock, selectors.EVENT_READ, data=client_sock)
 

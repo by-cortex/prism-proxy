@@ -1,6 +1,7 @@
 import logging
 
 from src.engine import run_server
+from src.plugins import load_plugins
 
 logging.basicConfig(
     level=logging.INFO,
@@ -11,6 +12,7 @@ logging.basicConfig(
 
 
 def main() -> None:
+    load_plugins()
     run_server()
 
 
