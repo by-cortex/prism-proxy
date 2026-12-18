@@ -1,4 +1,5 @@
 import importlib
+import logging
 import pkgutil
 from typing import Callable
 
@@ -21,6 +22,9 @@ def load_plugins() -> None:
 
 def apply_filters(req: HTTPRequest) -> bool:
     for f in FILTER_PLUGINS:
-        if not f(req):
-            return False
+        try:
+            if not f(req):
+                return False
+        except Exception as e:
+            logging.error(f"Plugin '{f.__name__}' crashed: {e}")
     return True
