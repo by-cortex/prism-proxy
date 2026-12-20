@@ -4,7 +4,7 @@ from src.engine import run_server
 from src.plugins import load_plugins
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.DEBUG,
     filename="proxy.log",
     filemode="w",
     format="%(asctime)s %(levelname)s %(message)s",

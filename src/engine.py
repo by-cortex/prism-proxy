@@ -11,6 +11,7 @@ sel = selectors.DefaultSelector()
 
 
 DNS_CACHE = {}
+SOCKET_TO_DOMAIN = {}
 
 metrics = Metrics()
 
@@ -66,6 +67,8 @@ def handle_first_response(client_sock: socket.socket) -> None:
         is_https = False
 
     metrics.record_host(host)
+    SOCKET_TO_DOMAIN[client_sock] = host
+    metrics.record_bandwidth(host, len(data))
 
     if not apply_filters(req):
         try:
@@ -109,8 +112,8 @@ def handle_first_response(client_sock: socket.socket) -> None:
         else:
             remote_sock.sendall(req.raw_bytes)
             logging.info(f"[INTERCEPT] {req.method} {req.headers['host']}:{port}")
-        sel.register(client_sock, selectors.EVENT_READ, data=(remote_sock, "IN"))
-        sel.modify(remote_sock, selectors.EVENT_READ, data=(client_sock, "OUT"))
+        sel.register(client_sock, selectors.EVENT_READ, data=(remote_sock, "OUT"))
+        sel.modify(remote_sock, selectors.EVENT_READ, data=(client_sock, "IN"))
 
     sel.register(remote_sock, selectors.EVENT_WRITE, data=on_connected)
 
@@ -130,6 +133,9 @@ def relay_data(first_sock: socket.socket, second_sock: socket.socket, direction:
                 metrics.add_bytes_out(len(data))
             else:
                 raise KeyError("Direction argument must be IN or OUT")
+
+            domain = SOCKET_TO_DOMAIN.get(first_sock, "unknown")
+            metrics.record_bandwidth(domain, len(data))
         else:
             close_session(first_sock, second_sock)
     except (ConnectionResetError, BrokenPipeError, OSError):
