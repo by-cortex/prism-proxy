@@ -13,12 +13,6 @@ class Metrics:
 
         self.time_start = time.monotonic()
 
-    def add_conn(self) -> None:
-        self.active_conns += 1
-
-    def remove_conn(self) -> None:
-        self.active_conns -= 1 if self.active_conns > 0 else 0
-
     def add_bytes_in(self, count: int) -> None:
         self.bytes_in += count
 

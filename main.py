@@ -5,8 +5,8 @@ from src.plugins import load_plugins
 
 logging.basicConfig(
     level=logging.INFO,
-    # filename="proxy.log",
-    # filemode="w",
+    filename="proxy.log",
+    filemode="w",
     format="%(asctime)s %(levelname)s %(message)s",
 )
 

@@ -5,11 +5,14 @@ from typing import Optional
 
 from src.http import parse_http_req
 from src.plugins import apply_filters
+from src.stats import Metrics
 
 sel = selectors.DefaultSelector()
 
 
 DNS_CACHE = {}
+
+metrics = Metrics()
 
 
 def resolve_host(host: str) -> str | None:
@@ -43,6 +46,8 @@ def handle_first_response(client_sock: socket.socket) -> None:
         close_session(client_sock)
         return
 
+    metrics.add_bytes_out(len(data))
+
     req = parse_http_req(data)
     if not req:
         close_session(client_sock)
@@ -60,12 +65,15 @@ def handle_first_response(client_sock: socket.socket) -> None:
             port = int(port_str)
         is_https = False
 
+    metrics.record_host(host)
+
     if not apply_filters(req):
         try:
             client_sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
         close_session(client_sock)
+        metrics.record_block(host)
         logging.info(f"[BLOCK] {req.method} {host}:{port}")
         return
 
@@ -101,13 +109,13 @@ def handle_first_response(client_sock: socket.socket) -> None:
         else:
             remote_sock.sendall(req.raw_bytes)
             logging.info(f"[INTERCEPT] {req.method} {req.headers['host']}:{port}")
-        sel.register(client_sock, selectors.EVENT_READ, data=remote_sock)
-        sel.modify(remote_sock, selectors.EVENT_READ, data=client_sock)
+        sel.register(client_sock, selectors.EVENT_READ, data=(remote_sock, "IN"))
+        sel.modify(remote_sock, selectors.EVENT_READ, data=(client_sock, "OUT"))
 
     sel.register(remote_sock, selectors.EVENT_WRITE, data=on_connected)
 
 
-def relay_data(first_sock: socket.socket, second_sock: socket.socket) -> None:
+def relay_data(first_sock: socket.socket, second_sock: socket.socket, direction: str) -> None:
     """
     Transfet data from first_sock to second_sock
     """
@@ -116,6 +124,12 @@ def relay_data(first_sock: socket.socket, second_sock: socket.socket) -> None:
         data = first_sock.recv(4096)
         if data:
             second_sock.sendall(data)
+            if direction == "IN":
+                metrics.add_bytes_in(len(data))
+            elif direction == "OUT":
+                metrics.add_bytes_out(len(data))
+            else:
+                raise KeyError("Direction argument must be IN or OUT")
         else:
             close_session(first_sock, second_sock)
     except (ConnectionResetError, BrokenPipeError, OSError):
@@ -155,7 +169,10 @@ def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
 
     try:
         while True:
-            events = sel.select()
+            events = sel.select(timeout=1.0)
+
+            metrics.active_conns = len(sel.get_map()) - 1
+            print(metrics.render_dashboard())
 
             for key, mask in events:
                 sock = key.fileobj
@@ -166,11 +183,11 @@ def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
                     callback = key.data
                     callback(sock)
                 else:
-                    partner = key.data
+                    partner, direction = key.data
                     if isinstance(sock, socket.socket) and isinstance(
                         partner, socket.socket
                     ):
-                        relay_data(sock, partner)
+                        relay_data(sock, partner, direction)
     except KeyboardInterrupt:
         logging.info("\nServer stoped")
     finally:
