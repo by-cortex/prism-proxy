@@ -3,8 +3,8 @@ import selectors
 import socket
 from typing import Optional
 
-from src.http import parse_http_req
-from src.plugins import apply_filters
+from src.http import HTTPResponce, parse_http_req
+from src.plugins import apply_filters, apply_middlewares
 from src.stats import Metrics
 
 sel = selectors.DefaultSelector()
@@ -53,6 +53,19 @@ def handle_first_response(client_sock: socket.socket) -> None:
     if not req:
         close_session(client_sock)
         return
+
+    middleware_result = apply_middlewares(req)
+    if isinstance(middleware_result, HTTPResponce):
+        try:
+            client_sock.sendall(middleware_result.to_bytes())
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        logging.info(
+            f"[MIDDLEWARE] Short-Circuiting responce for {req.path.split(':')[0] if req.method == 'CONNECT' else req.headers.get('host', '')}"
+        )
+        close_session(client_sock)
+        return
+    req = middleware_result
 
     if req.method == "CONNECT":
         host, port_str = req.path.split(":")
@@ -118,7 +131,9 @@ def handle_first_response(client_sock: socket.socket) -> None:
     sel.register(remote_sock, selectors.EVENT_WRITE, data=on_connected)
 
 
-def relay_data(first_sock: socket.socket, second_sock: socket.socket, direction: str) -> None:
+def relay_data(
+    first_sock: socket.socket, second_sock: socket.socket, direction: str
+) -> None:
     """
     Transfet data from first_sock to second_sock
     """

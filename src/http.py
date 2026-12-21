@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from operator import methodcaller
 
 
@@ -9,6 +9,21 @@ class HTTPRequest:
     version: str
     headers: dict[str, str]
     raw_bytes: bytes
+
+
+@dataclass
+class HTTPResponce:
+    status_code: int
+    status_text: str = "OK"
+    headers: dict[str, str] = field(default_factory=dict)
+    body: bytes = b""
+
+    def to_bytes(self) -> bytes:
+        lines = [f"HTTP/1.1 {self.status_code} {self.status_text}"]
+        for k, v in self.headers.items():
+            lines.append(f"{k}: {v}")
+        header_bytes = "\r\n".join(lines).encode("utf-8") + b"\r\n\r\n"
+        return header_bytes + self.body
 
 
 def parse_http_req(data: bytes) -> HTTPRequest | None:
@@ -30,4 +45,4 @@ def parse_http_req(data: bytes) -> HTTPRequest | None:
         key, sep, val = line.partition(":")
         if sep == ":":
             headers[key.strip().lower()] = val.strip()
-    return HTTPRequest(method, path, version, headers, data) 
+    return HTTPRequest(method, path, version, headers, data)

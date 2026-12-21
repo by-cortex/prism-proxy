@@ -22,4 +22,7 @@ def test_method_request():
     assert req.path == "example.com:443"
     assert req.version == "HTTP/1.1"
     assert req.headers == {"host": "example.com:443"}
-    assert req.raw_bytes == b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"
+    assert (
+        req.raw_bytes
+        == b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"
+    )
