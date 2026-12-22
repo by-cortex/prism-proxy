@@ -5,7 +5,7 @@
 # prism-proxy
 
 ![Python](https://img.shields.io/badge/python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-21%20passed-brightgreen?style=flat-square)
+[![Tests](https://github.com/by-cortex/prism-proxy/actions/workflows/tests.yml/badge.svg)](https://github.com/by-cortex/prism-proxy/actions/workflows/tests.yml)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-0-lightgrey?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
