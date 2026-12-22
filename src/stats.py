@@ -62,14 +62,17 @@ class Metrics:
         res = []
         top = self.domain_counter.most_common(n)
 
+        if not top:
+            return f"│ Nothing...                                                                      │\n"
+
+        max_bytes = max(self.domain_bandwidth[host] for host, _ in top)
+
         i = 1
         for host, req in top:
-            s = f"│ {i:>2}. {host:<31.31} {self._format_progress_bar(self.domain_bandwidth[host], self.bytes_in, 15)} [ {self._format_bytes(self.domain_bandwidth[host]):>8.8} ] ({req:>3} conns)    │\n"
+            bar = self._format_progress_bar(self.domain_bandwidth[host], max_bytes, 15)
+            s = f"│ {i:>2}. {host:<31.31} {bar} [ {self._format_bytes(self.domain_bandwidth[host]):>8.8} ] ({req:>3} conns)    │\n"
             i += 1
             res.append(s)
-
-        if not res:
-            return f"│ Nothing...                                                                      │\n"
 
         return "".join(res)
 
