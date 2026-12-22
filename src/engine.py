@@ -17,6 +17,10 @@ metrics = Metrics()
 
 
 def resolve_host(host: str) -> str | None:
+    """
+    Get IP from host string with cache
+    """
+
     if host not in DNS_CACHE:
         try:
             DNS_CACHE[host] = socket.gethostbyname(host)
@@ -176,6 +180,10 @@ def close_session(
 
 
 def run_server(host: str = "127.0.0.1", port: int = 9000) -> None:
+    """
+    Run proxy server on host and port
+    """
+
     server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 

@@ -45,8 +45,8 @@ class Metrics:
 
     def _format_progress_bar(self, value: int, total: int, width: int) -> str:
         if total == 0:
-            pct = 0.0 
-            filled = 0 
+            pct = 0.0
+            filled = 0
         else:
             ratio = value / total
             pct = ratio * 100
@@ -57,7 +57,6 @@ class Metrics:
         bar_str = "█" * filled + "░" * empty
 
         return bar_str
-
 
     def _format_top_domains(self, n: int) -> str:
         res = []
@@ -73,7 +72,6 @@ class Metrics:
             return f"│ Nothing...                                                                      │\n"
 
         return "".join(res)
-
 
     def _format_time(self, seconds: float) -> str:
         total = max(0, int(seconds))

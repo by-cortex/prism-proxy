@@ -21,12 +21,20 @@ def middleware_rule(func: Callable) -> Callable:
 
 
 def load_plugins() -> None:
+    """
+    Load all plugins from plugins folder
+    """
+
     for module_info in pkgutil.iter_modules(plugins.__path__):
         if not module_info.ispkg and not module_info.name.startswith("_"):
             importlib.import_module(f"{plugins.__name__}.{module_info.name}")
 
 
 def apply_filters(req: HTTPRequest) -> bool:
+    """
+    Apply all loaded filters plugins to request
+    """
+
     for f in FILTER_PLUGINS:
         try:
             if not f(req):
@@ -37,6 +45,10 @@ def apply_filters(req: HTTPRequest) -> bool:
 
 
 def apply_middlewares(req: HTTPRequest) -> HTTPRequest | HTTPResponce:
+    """
+    Apply all loaded middlewares plugins to request
+    """
+
     for f in MIDDLEWARE_PLUGINS:
         try:
             req = f(req)

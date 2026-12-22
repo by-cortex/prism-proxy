@@ -19,6 +19,10 @@ class HTTPResponce:
     body: bytes = b""
 
     def to_bytes(self) -> bytes:
+        """
+        Convert HTTPResponce to bytes method
+        """
+
         lines = [f"HTTP/1.1 {self.status_code} {self.status_text}"]
         for k, v in self.headers.items():
             lines.append(f"{k}: {v}")
@@ -27,6 +31,10 @@ class HTTPResponce:
 
 
 def parse_http_req(data: bytes) -> HTTPRequest | None:
+    """
+    Parsing bytes data to HTTPRequest dataclass
+    """
+
     if b"\r\n\r\n" not in data:
         return None
 
